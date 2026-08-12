@@ -2,13 +2,14 @@
 package main
 
 import (
+	"bufio"
 	"fmt"
 	"io"
+	"os"
 	"regexp"
 	"strings"
 	"unicode"
-
-	"github.com/bitfield/script"
+	"unicode/utf8"
 )
 
 var (
@@ -20,15 +21,23 @@ var (
 	// heading marker). Emitted verbatim so the marker keeps its meaning.
 	blockPrefixRe = regexp.MustCompile(`^([\t ]*(?:>[\t ]*)*(?:[-*+][\t ]+|\d+[.)][\t ]+|#{1,6}[\t ]+)?)`)
 
-	// Spans that must survive untouched: images, links, inline code and
-	// raw HTML/autolinks. Images are listed first so ![alt](url) matches
-	// as an image rather than as a link preceded by "!".
+	// Spans that must survive untouched: images, links, inline code, raw
+	// HTML/autolinks and text that is already emphasised. Images are listed
+	// before links so ![alt](url) matches as an image rather than as a link
+	// preceded by "!", and longer emphasis runs are listed before shorter
+	// ones so *** is not consumed as ** followed by *.
 	protectedRe = regexp.MustCompile(
 		"!\\[[^\\]]*\\]\\([^)]*\\)" + // ![alt](src)
 			"|\\[[^\\]]*\\]\\([^)]*\\)" + // [text](href)
 			"|!?\\[[^\\]]*\\]\\[[^\\]]*\\]" + // reference links/images
 			"|`+[^`]*`+" + // inline code span
-			"|<[^<>]+>", // html tag or autolink
+			"|<[^<>]+>" + // html tag or autolink
+			"|\\*\\*\\*[^*]+\\*\\*\\*" + // ***bold italic***
+			"|\\*\\*[^*]+\\*\\*" + // **bold**
+			"|\\*[^*\\s][^*]*\\*" + // *italic*
+			"|___[^_]+___" + // ___bold italic___
+			"|__[^_]+__" + // __bold__
+			"|\\b_[^_]+_\\b", // _italic_ (not intra_word underscores)
 	)
 )
 
@@ -41,14 +50,59 @@ func bionic(line string) string {
 	b.WriteString(prefix)
 
 	last := 0
-	for _, m := range protectedRe.FindAllStringIndex(rest, -1) {
-		b.WriteString(bionicText(rest[last:m[0]]))
+	for _, m := range protectedSpans(rest) {
+		if m[0] > last {
+			b.WriteString(bionicText(rest[last:m[0]]))
+		}
 		b.WriteString(rest[m[0]:m[1]])
 		last = m[1]
 	}
 	b.WriteString(bionicText(rest[last:]))
 
 	return b.String()
+}
+
+// protectedSpans finds the regions of text that must not be transformed.
+// Each regex match is widened to cover the whole whitespace-delimited word
+// it sits in, so a word that is only partly protected is left alone rather
+// than being split into a protected part and a transformable remainder
+// (which is what would turn "**Th**e" into "**Th****e**" on a second run).
+// Overlapping spans are merged so the result is ordered and disjoint.
+func protectedSpans(text string) [][]int {
+	matches := protectedRe.FindAllStringIndex(text, -1)
+	if matches == nil {
+		return nil
+	}
+
+	spans := make([][]int, 0, len(matches))
+	for _, m := range matches {
+		start, end := m[0], m[1]
+
+		for start > 0 {
+			r, size := utf8.DecodeLastRuneInString(text[:start])
+			if unicode.IsSpace(r) {
+				break
+			}
+			start -= size
+		}
+		for end < len(text) {
+			r, size := utf8.DecodeRuneInString(text[end:])
+			if unicode.IsSpace(r) {
+				break
+			}
+			end += size
+		}
+
+		if n := len(spans); n > 0 && start <= spans[n-1][1] {
+			if end > spans[n-1][1] {
+				spans[n-1][1] = end
+			}
+			continue
+		}
+		spans = append(spans, []int{start, end})
+	}
+
+	return spans
 }
 
 // bionicText transforms every word in text, preserving whitespace runs so
@@ -190,9 +244,40 @@ func lineFilter() func(string) string {
 }
 
 func main() {
-	// read from stdin and write to stdout
+	// Read from stdin and write to stdout. bufio.Reader is used rather than
+	// bufio.Scanner because research documents routinely carry paragraphs
+	// well past Scanner's 64KB token ceiling.
+	in := bufio.NewReader(os.Stdin)
+	out := bufio.NewWriter(os.Stdout)
+	defer out.Flush()
+
 	filter := lineFilter()
-	script.Stdin().FilterScan(func(line string, w io.Writer) {
-		fmt.Fprintf(w, "%s\n", filter(line))
-	}).Stdout()
+
+	for {
+		line, err := in.ReadString('\n')
+
+		// A final chunk without a trailing newline is still a line; emit it
+		// without inventing a newline the input did not have.
+		if len(line) > 0 {
+			eol := ""
+			if strings.HasSuffix(line, "\n") {
+				line, eol = strings.TrimSuffix(line, "\n"), "\n"
+			}
+			trailingCR := strings.HasSuffix(line, "\r")
+			line = strings.TrimSuffix(line, "\r")
+			if trailingCR {
+				eol = "\r" + eol
+			}
+			fmt.Fprintf(out, "%s%s", filter(line), eol)
+		}
+
+		if err != nil {
+			if err != io.EOF {
+				fmt.Fprintln(os.Stderr, "bionicyzer:", err)
+				out.Flush()
+				os.Exit(1)
+			}
+			return
+		}
+	}
 }

@@ -53,13 +53,19 @@ readable). The following pass through untouched:
 
 - Fenced code blocks (` ``` ` and `~~~`) and indented (4-space) code blocks
 - Inline code spans
-- Images and links, including reference-style ones — `![alt](src)`, `[text](href)`
+- Images and links, including reference-style ones and `data:` URIs —
+  `![alt](src)`, `[text](href)`, `[image1]: <data:image/png;base64,...>`
 - Raw HTML tags and autolinks
+- Text that is already emphasised — `**bold**`, `*italic*`, `__bold__`
 - YAML front matter
 - Structural markers: heading `#`, blockquote `>`, and list bullets
 
-Leading whitespace is preserved, so nested lists keep their indentation.
-Running the tool twice is a no-op — already-bold words are skipped.
+Leading whitespace is preserved, so nested lists keep their indentation. A
+word that only partly overlaps a protected span is left alone entirely, which
+makes the transform idempotent: running the tool twice changes nothing.
+
+There is no line-length limit, so documents with very long paragraphs or
+large embedded base64 images are handled without truncation.
 
 
 ## License
