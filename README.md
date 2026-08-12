@@ -1,0 +1,69 @@
+# code_friendly_bionicyzer
+
+**A** **comman**dline **to**ol **whi**ch **conv**erts **plain**text **in**to **bio**nic **read**ing **rea**dy **mark**down **tex**t. **Th**e **mark**down **gener**ated **b**y **th**e **to**ol **ca**n **ren**der **bio**nic **read**ing **i**n **vsc**ode **prev**iew, **git**hub **REA**DME **et**c.
+
+It can be used along with `gum` to do bionic reading on terminal.
+
+## Install
+
+Install Go (macOS, via Homebrew):
+
+```sh
+brew install go
+```
+
+Clone the repo: `git clone https://github.com/therealslimkt/code_friendly_bionicyzer`
+
+Install dependencies: `go mod tidy`
+
+Build the tool: `go build -o bionicyzer`
+
+_Then copy the `bionicyzer` tool to `~/.bin` and set the path to that folder. `export PATH=$PATH:~/.bin/`_
+
+## Usage
+
+The `bionicyzer` tool reads from `stdin` and outputs to `stdout`.
+
+
+To run the tool, use the command: 
+
+```sh
+
+echo "This is an example" | bionicyzer > bionic-out.md
+
+```
+
+We can convert a plain text file into bionic ready markdown file
+
+```sh
+cat file.txt | bionicyzer > output.md
+
+```
+
+Markdown files can be converted in place too:
+
+```sh
+bionicyzer < notes.md > notes.bionic.md
+```
+
+## Markdown handling
+
+Markdown structure is left alone so the output still renders (and stays
+readable). The following pass through untouched:
+
+- Fenced code blocks (` ``` ` and `~~~`) and indented (4-space) code blocks
+- Inline code spans
+- Images and links, including reference-style ones — `![alt](src)`, `[text](href)`
+- Raw HTML tags and autolinks
+- YAML front matter
+- Structural markers: heading `#`, blockquote `>`, and list bullets
+
+Leading whitespace is preserved, so nested lists keep their indentation.
+Running the tool twice is a no-op — already-bold words are skipped.
+
+
+## License
+This tool is licensed under the MIT License - see the LICENSE file for details.
+
+## Contributing
+To contribute to this tool, please fork this repository and create a pull request with your changes.

@@ -1,0 +1,6 @@
+# Compiled binary
+/bionicyzer
+/code_friendly_bionicyzer
+
+# Test output
+*.bionic.md
