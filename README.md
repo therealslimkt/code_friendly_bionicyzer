@@ -67,6 +67,32 @@ makes the transform idempotent: running the tool twice changes nothing.
 There is no line-length limit, so documents with very long paragraphs or
 large embedded base64 images are handled without truncation.
 
+## Extracting embedded images
+
+Documents exported from research tools often inline their images as base64
+`data:` URIs. `bionicyzer` passes these through untouched, but a single
+image can occupy a 300,000-character line, and most editors stop rendering
+a preview at that point — VS Code's markdown preview simply stays blank.
+
+`extract_images.py` moves those images out into real files:
+
+```sh
+python3 extract_images.py notes.bionic.md
+```
+
+Reference definitions of the form
+
+```
+[image1]: <data:image/png;base64,iVBORw0...>
+```
+
+are decoded to `assets/image1.png` and rewritten as `[image1]: assets/image1.png`.
+The images still render, and the markdown becomes small enough to preview.
+On a 382KB research document this cut the file to 54KB and the longest line
+from 294,818 characters to 1,557.
+
+Keep the generated `assets/` directory alongside the markdown file, since
+the rewritten paths are relative.
 
 ## License
 This tool is licensed under the MIT License - see the LICENSE file for details.
